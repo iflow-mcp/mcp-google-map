@@ -119,6 +119,11 @@ if (isRunDirectly || isMainModule) {
       description: 'Google Maps API key',
       default: process.env.GOOGLE_MAPS_API_KEY
     })
+    .option('stdio', {
+      type: 'boolean',
+      description: 'Use stdio transport instead of HTTP',
+      default: false
+    })
     .option('help', {
       alias: 'h',
       type: 'boolean',
@@ -129,12 +134,47 @@ if (isRunDirectly || isMainModule) {
     .example([
       ['$0', 'Start server with default settings'],
       ['$0 --port 3000 --apikey "your_api_key"', 'Start server with custom port and API key'],
+      ['$0 --stdio --apikey "your_api_key"', 'Start server with stdio transport'],
       ['$0 -p 3001 -k "your_api_key"', 'Start server with short options']
     ])
     .help()
     .parseSync();
 
-  // Show welcome message
+  // Handle stdio mode
+  if (argv.stdio) {
+    // In stdio mode, start the MCP server directly without HTTP
+    if (!argv.apikey) {
+      Logger.error("❌ Google Maps API Key is required for stdio mode!");
+      process.exit(1);
+    }
+
+    // Set environment variable for the server
+    process.env.GOOGLE_MAPS_API_KEY = argv.apikey;
+
+    // Import and start stdio server
+    (async () => {
+      try {
+        const { BaseMcpServer } = await import("./core/BaseMcpServer.js");
+        const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
+        const configModule = await import("./config.js");
+
+        const serverConfigs = configModule.default;
+        const config = serverConfigs[0]; // Use first config for stdio mode
+        const server = new BaseMcpServer(config.name, config.tools);
+
+        // Create stdio transport and connect
+        const transport = new StdioServerTransport();
+        await server.connect(transport);
+
+        Logger.log(`✅ ${config.name} MCP Server started in stdio mode`);
+      } catch (error) {
+        Logger.error("❌ Failed to start stdio server:", error);
+        process.exit(1);
+      }
+    })();
+  }
+
+  // Show welcome message for HTTP mode
   Logger.log("🗺️  Google Maps MCP Server");
   Logger.log("   A Model Context Protocol server for Google Maps services");
   Logger.log("");
